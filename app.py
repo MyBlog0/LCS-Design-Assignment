@@ -1,8 +1,9 @@
 import numpy as np, pandas as pd, streamlit as st, matplotlib.pyplot as plt
 import engine as E
+import root_locus as RL
 
 st.set_page_config(layout="wide", page_title="Compensator Design Lab")
-st.title("Compensator Design Lab ")
+st.title("Compensator Design Lab")
 
 with st.sidebar:
     sel = st.multiselect("Compensator(s)", ["All"] + E.DESIGNS, default=["PI"])
@@ -16,7 +17,12 @@ with st.sidebar:
     m_rf = st.number_input("Rate feedback: K = m x Ku", value=2.0)
     man_a = st.number_input("PID: manual a (0 = auto from PI)", value=0.0,
                             help="Book's (c) PID uses a=1.64, not the PI optimum 0.98")
-    E.TOL = st.radio("Settling band", [0.05, 0.02], format_func=lambda x: f"{int(x*100)}%") 
+    E.TOL = st.radio("Settling band", [0.05, 0.02], format_func=lambda x: f"{int(x*100)}%")
+    st.divider()
+    st.subheader("Root locus settings")
+    rl_kmax = st.number_input("Maximum root-locus gain K", min_value=1.0, value=1000.0, step=100.0,
+                              help="The plotted positive-gain range is K = 0 to this value.")
+    rl_negative = st.checkbox("Also show negative-gain locus (K < 0)", value=False)
 
 designs = E.DESIGNS if "All" in sel else sel
 if pc == "Custom": plants = [("Custom", expr, Ku)]
@@ -68,6 +74,48 @@ for pl, expr_, ku in plants:
         with st.expander(f"{dn} — plant {pl}", expanded=len(designs) <= 2):
             st.dataframe(pd.DataFrame(tab).drop(columns=["Plant", "Design"]), hide_index=True, width="stretch")
             fig = plot(cs, f"{dn} {pl}"); st.pyplot(fig); plt.close(fig)
+
+            # Root locus for the selected compensated open-loop transfer function.
+            # Every branch is intentionally drawn in one consistent blue color;
+            # poles, zeros and classical construction annotations use distinct colors.
+            for case in cs:
+                if case.get("rl_num") is None or case.get("rl_den") is None:
+                    continue
+                st.markdown(f"#### Root locus — {case['label']}")
+                st.caption("Closed-loop pole trajectories as scalar gain K varies. Solid blue = K ≥ 0; dashed blue = K < 0 (if enabled).")
+                try:
+                    rl_fig, rl_info = RL.plot_root_locus(
+                        case["rl_num"], case["rl_den"],
+                        title=f"Root Locus: {dn} | Plant {pl}",
+                        k_max=rl_kmax, include_negative=rl_negative)
+                    st.pyplot(rl_fig, use_container_width=True)
+                    plt.close(rl_fig)
+                    if rl_info["jw_crossings"]:
+                        crossings_text = "; ".join(
+                            f"ω = {w:.5g} rad/s at Kx = {k:.5g}" for w, k in rl_info["jw_crossings"])
+                        st.info("Imaginary-axis crossing / critical gain: " + crossings_text)
+                    else:
+                        st.caption("No jω-axis crossing detected within the plotted positive-gain range; no positive-gain stability limit was found in this range.")
+
+                    # Numerical companion to the annotated construction on the plot.
+                    centroid = rl_info["asymptotes"]
+                    summary_rows = [
+                        {"Construction item": "Open-loop poles (K = 0)", "Calculated result": ", ".join(f"{p.real:.4g}{p.imag:+.4g}j" for p in rl_info["poles"]) or "None"},
+                        {"Construction item": "Open-loop zeros (K → ∞)", "Calculated result": ", ".join(f"{z.real:.4g}{z.imag:+.4g}j" for z in rl_info["zeros"]) or "None"},
+                    ]
+                    if centroid:
+                        summary_rows.append({"Construction item": "Asymptote centroid σ", "Calculated result": f"{centroid[0]:.5g}"})
+                        summary_rows.append({"Construction item": "Asymptote angles θk", "Calculated result": ", ".join(f"{a:.3g}°" for a in centroid[1])})
+                    else:
+                        summary_rows.append({"Construction item": "Asymptotes", "Calculated result": "None (same number of poles and zeros)"})
+                    summary_rows.append({"Construction item": "Breakaway / entry points", "Calculated result": "; ".join(f"s = {sbr:.5g}, K = {kg:.5g}" for sbr, kg in rl_info["breakpoints"]) or "None detected"})
+                    summary_rows.append({"Construction item": "Departure angles", "Calculated result": "; ".join(f"at {p.real:.3g}{p.imag:+.3g}j: {a:.3g}°" for p, a in rl_info["departures"]) or "Not applicable"})
+                    summary_rows.append({"Construction item": "Arrival angles", "Calculated result": "; ".join(f"at {z.real:.3g}{z.imag:+.3g}j: {a:.3g}°" for z, a in rl_info["arrivals"]) or "Not applicable"})
+                    summary_rows.append({"Construction item": "jω-axis crossings / critical gain", "Calculated result": "; ".join(f"±j{w:.5g}, Kx = {kg:.5g}" for w, kg in rl_info["jw_crossings"]) or "None in plotted gain range"})
+                    with st.expander("Root-locus construction data", expanded=False):
+                        st.dataframe(pd.DataFrame(summary_rows), hide_index=True, width="stretch")
+                except Exception as exc:
+                    st.warning(f"Root-locus plot could not be generated for this case: {exc}")
 
 if rows:
     df = pd.DataFrame(rows)
