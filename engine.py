@@ -115,19 +115,28 @@ def _case(label, Nl, Dl, Dcl, K, par, gc, sweep=None):
     Nz = trim(Nl)
     return dict(label=label, K=K, par=par, gc=gc, poles=np.roots(Dcl),
                 zeros=np.roots(Nz) if len(Nz) > 1 else np.array([]),
-                Ko=Ko, K1=K1, ts=ts, t=t, y=y, yf=yf, sweep=sweep)
+                Ko=Ko, K1=K1, ts=ts, t=t, y=y, yf=yf, sweep=sweep,
+                rl_num=None, rl_den=None)
 
 
 def _cascade(label, Np, Dp, Nc, Dc, K, par, sweep=None):
     Nl, Dl = np.polymul(Nc, Np), np.polymul(Dc, Dp)
-    return _case(label, Nl, Dl, np.polyadd(Dl, Nl), K, par, tf_str(Nc, Dc), sweep)
+    case = _case(label, Nl, Dl, np.polyadd(Dl, Nl), K, par, tf_str(Nc, Dc), sweep)
+    # Factor the scalar gain out so the root locus varies K from zero upward.
+    case["rl_num"] = np.asarray(Nl, dtype=float) / float(K)
+    case["rl_den"] = np.asarray(Dl, dtype=float)
+    return case
 
 
 def _rate(label, Np, Dp, K, A, sweep=None):
     KN = K * np.asarray(Np, float)
     Dl = np.polyadd(Dp, np.polymul(KN, [A, 0]))        # equivalent unity-feedback loop
     Dcl = np.polyadd(Dp, np.polymul(KN, [A, 1]))       # 1 + K Gp (1+As)
-    return _case(label, KN, Dl, Dcl, K, f"A={A:.4g}", f"K={K:.4g}, rate fb H=1+{A:.4g}s", sweep)
+    case = _case(label, KN, Dl, Dcl, K, f"A={A:.4g}", f"K={K:.4g}, rate fb H=1+{A:.4g}s", sweep)
+    # Rate-feedback characteristic equation: Dp + K*Np*(A*s + 1) = 0.
+    case["rl_num"] = np.polymul(np.asarray(Np, dtype=float), [A, 1.0])
+    case["rl_den"] = np.asarray(Dp, dtype=float)
+    return case
 
 
 def analyze(design, Np, Dp, Ku, d=10.0, mults=(2, 4), manual_a=0.0):
