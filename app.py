@@ -2,7 +2,7 @@ import numpy as np, pandas as pd, streamlit as st, matplotlib.pyplot as plt
 import engine as E
 
 st.set_page_config(layout="wide", page_title="Compensator Design Lab")
-st.title("Compensator Design Lab (D5.11 – D5.16)")
+st.title("Compensator Design Lab ")
 
 with st.sidebar:
     sel = st.multiselect("Compensator(s)", ["All"] + E.DESIGNS, default=["PI"])
