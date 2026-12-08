@@ -3,6 +3,147 @@ import engine as E
 import root_locus as RL
 
 st.set_page_config(layout="wide", page_title="Compensator Design Lab")
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --bg: #F5F8F6;
+    --green: #438C78;
+    --dark: #214B3E;
+    --muted: #71877D;
+    --mint: #E6F1EB;
+    --border: #D9E6DE;
+}
+
+.stApp {
+    background-color: var(--bg);
+    font-family: 'Manrope', sans-serif;
+}
+
+.block-container {
+    max-width: 1450px;
+    padding-top: 2rem;
+    padding-bottom: 4rem;
+}
+
+/* Sidebar */
+[data-testid="stSidebar"] {
+    background-color: #EAF2ED;
+    border-right: 1px solid var(--border);
+}
+
+/* Headings */
+h1, h2, h3 {
+    color: var(--dark);
+    letter-spacing: -0.04em;
+}
+
+h1 {
+    font-weight: 800;
+}
+
+h2 {
+    font-weight: 750;
+    margin-top: 1.5rem;
+}
+
+/* Expanders */
+div[data-testid="stExpander"] {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 12px;
+}
+
+/* Buttons */
+.stButton button,
+.stDownloadButton button {
+    background: var(--green);
+    color: white;
+    border: 1px solid var(--green);
+    border-radius: 8px;
+    font-weight: 700;
+}
+
+.stButton button:hover,
+.stDownloadButton button:hover {
+    background: var(--dark);
+    color: white;
+    border-color: var(--dark);
+}
+
+/* Input fields */
+.stTextInput input,
+.stNumberInput input {
+    border-radius: 8px;
+    border-color: var(--border);
+}
+
+/* Dataframes */
+[data-testid="stDataFrame"] {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+/* Dividers */
+hr {
+    border-color: var(--border);
+}
+
+/* Custom section labels */
+.section-label {
+    color: var(--green);
+    text-transform: uppercase;
+    letter-spacing: .15em;
+    font-size: .72rem;
+    font-weight: 800;
+    margin-bottom: .35rem;
+}
+
+.section-heading {
+    color: var(--dark);
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -.04em;
+    margin-bottom: 1rem;
+}
+
+.hero {
+    background: linear-gradient(115deg, #E1EFE7, #F9FBF9);
+    border: 1px solid #CFE1D6;
+    border-radius: 18px;
+    padding: 2rem 2.2rem;
+    margin-bottom: 2rem;
+}
+
+.hero h1 {
+    font-size: 2.8rem;
+    margin: .5rem 0;
+}
+
+.hero p {
+    color: #58766A;
+    font-size: 1rem;
+    margin-bottom: 0;
+}
+
+.hero-tag {
+    display: inline-block;
+    background: white;
+    border: 1px solid #CFE1D6;
+    border-radius: 6px;
+    padding: .35rem .7rem;
+    margin: 1rem .35rem 0 0;
+    color: var(--dark);
+    font-size: .72rem;
+    font-weight: 700;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
 st.title("Compensator Design Lab")
 
 with st.sidebar:
