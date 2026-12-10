@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from scipy.optimize import linear_sum_assignment, root as solve_root
 
 LOCUS_COLOR = "#1769aa"  # K > 0 branches (one colour per locus).
-NEG_COLOR = "#52525b"    # K < 0 (complementary) branches.
+NEG_COLOR = "#C05A24"    # K < 0 (complementary) branches.
 
 
 def _trim(p):
@@ -196,8 +196,8 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
     fig, ax = plt.subplots(figsize=(10, 6))
     for sg in signs:
         for bi, branch in enumerate(paths[sg]):
-            ax.plot(branch.real, branch.imag, color=color[sg], lw=2.0 if sg > 0 else 1.9,
-                    ls="-" if sg > 0 else ":", alpha=0.95,
+            ax.plot(branch.real, branch.imag, color=color[sg], lw=2.2 if sg > 0 else 2.6,
+                    ls="-" if sg > 0 else (0, (1.5, 2.0)), alpha=1.0, zorder=5 if sg < 0 else 4,
                     label=("Root locus, K > 0" if sg > 0 else "Root locus, K < 0") if bi == 0 else None)
             idx = int(0.58 * (len(branch) - 1))
             if idx + 2 < len(branch):
@@ -261,7 +261,7 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
             for ai, angle in enumerate(angles):
                 rad = np.radians(angle)
                 ax.plot([centroid, centroid + 0.9 * span * np.cos(rad)], [0, 0.9 * span * np.sin(rad)],
-                        ls="--" if sg > 0 else "-.", lw=1.4, color=c_asym, alpha=0.9)
+                        ls="--" if sg > 0 else "-.", lw=1.0, color=c_asym, alpha=0.55, zorder=2)
             ax.scatter([centroid], [0], marker="D", s=55, color=c_asym, zorder=7,
                        label="Asymptote centroid" if sg == signs[0] else None)
             ax.annotate(f"σ = {centroid:.3g}", (centroid, 0), xytext=(4, 12),
@@ -287,8 +287,8 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
             ax.annotate(f"s=0 at K={sg * f['origin_gain']:.3g}", (0, 0), xytext=(8, -26),
                         textcoords="offset points", fontsize=8, color="#b45309")
 
-    ax.axhline(0, color="#333333", lw=0.9)
-    ax.axvline(0, color="#333333", lw=1.1, ls=":")
+    ax.axhline(0, color="#94a3b8", lw=0.8, zorder=1)
+    ax.axvline(0, color="#94a3b8", lw=0.8, ls=":", zorder=1)
     ax.set_xlim(xmin, xmax); ax.set_ylim(ymin, ymax)
     ax.set_xlabel("Real axis, σ (1/s)"); ax.set_ylabel("Imaginary axis, jω (rad/s)")
     ax.set_title(title, fontsize=14, weight="bold")

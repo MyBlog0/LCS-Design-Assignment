@@ -16,14 +16,22 @@ st.set_page_config(
 
 SEA = {"green":"#2563eb", "sage":"#64748b", "amber":"#b45309", "blue":"#0284c7", "purple":"#7c3aed", "muted":"#64748b"}
 st.markdown("""<style>
+.stApp {background: linear-gradient(135deg,#e6efe5 0%,#f8f7f0 55%,#f5e6d9 100%);}
+[data-testid="stHeader"] {background:transparent;}
 .block-container {max-width: 1440px; padding-top: 3rem;}
+[data-testid="stSidebar"] {background:linear-gradient(160deg,#dce9dc,#edf2e7 70%,#f2dfd0);}
+[data-testid="stExpander"] {background:#faf9f5;border-radius:12px;}
+[data-testid="stSidebar"] [data-baseweb="select"] {background:#faf9f5;}
+h1,h2,h3 {color:#36594b !important;}
+[data-testid="stSidebar"] [data-baseweb="tag"] {background:#36594b !important;color:white !important;}
+
 [data-testid="stSidebar"] {border-right:1px solid #e2e8f0;}
 [data-testid="stSidebar"] [data-baseweb="select"] {font-size: .82rem;}
 .side-title {font-size:.95rem;font-weight:650;margin:1rem 0 .5rem;}
 .section-title {font-size:1.2rem;font-weight:650;overflow-wrap:anywhere;}
 .section-kicker {font-size:.78rem;color:#64748b;margin-top:1rem;}
 .section-divider {border-bottom:1px solid #e2e8f0;margin:1.5rem 0;}
-.metric-card {border:1px solid #e2e8f0;border-radius:6px;padding:.8rem;min-height:100px;}
+.metric-card {background:linear-gradient(135deg,#f6faf3,#f4e6d9);border:1px solid #c7d6c5;border-radius:12px;padding:1rem;min-height:100px;}
 .metric-label,.metric-sub {font-size:.78rem;color:#64748b;}
 .metric-value {font-size:1.35rem;font-weight:650;overflow-wrap:anywhere;}
 .metric-card.bad .metric-value {color:#b91c1c;}
@@ -134,7 +142,7 @@ with st.sidebar:
     )
     st.checkbox(
         "Also show negative-gain locus (K < 0)", value=True, key="rl_negative",
-        help="Adds a separate K < 0 plot and a combined K > 0 / K < 0 overlay next to the normal K > 0 locus.",
+        help="Overlays the negative-gain branches on the same graph as the positive-gain branches.",
     )
 
 rl_kmax = st.session_state.rl_kmax
@@ -162,9 +170,9 @@ def parse_multipliers(value):
 
 def style_figure(fig, axes):
     """Apply the light sea-green chart styling to Matplotlib figures."""
-    fig.patch.set_facecolor("#FFFFFF")
+    fig.patch.set_facecolor("#faf9f5")
     for axis in np.atleast_1d(axes):
-        axis.set_facecolor("#FFFFFF")
+        axis.set_facecolor("#f5f8f2")
         axis.tick_params(colors="#475569", labelsize=8)
         axis.xaxis.label.set_color("#334155")
         axis.yaxis.label.set_color("#334155")
@@ -413,20 +421,9 @@ for plant_name, plant_expr, ku in plants:
                                 if neg_design and not rl_negative:
                                     st.warning("This design's loop gain is negative (K = %.4g), so its poles lie on the "
                                                "K < 0 locus. Both loci are shown." % kd)
-                                t_pos, t_neg, t_both = st.tabs(["K > 0  (0 → +∞)", "K < 0  (0 → −∞)", "Combined overlay"])
-                                with t_pos:
-                                    info = locus_figure(case, title + " · K > 0", "positive", kd)
-                                    locus_notes(info, 1)
-                                with t_neg:
-                                    st.caption(
-                                        "Complementary (0°) locus: same poles and zeros, but now the angle condition is "
-                                        "∠L(s) = 0° (mod 360°), real-axis segments have an even count of poles + zeros to "
-                                        "the right, asymptotes are at 360°·k/(n−m)."
-                                    )
-                                    info = locus_figure(case, title + " · K < 0", "negative", kd)
-                                    locus_notes(info, -1)
-                                with t_both:
-                                    locus_figure(case, title + " · K > 0 (solid) and K < 0 (dashed)", "both", kd)
+                                info = locus_figure(case, title + " · Both gain directions", "both", kd)
+                                locus_notes(info, 1)
+                                locus_notes(info, -1)
                             else:
                                 info = locus_figure(case, title, "positive", kd)
                                 locus_notes(info, 1)
