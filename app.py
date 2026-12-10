@@ -11,133 +11,29 @@ import root_locus as RL
 # -----------------------------------------------------------------------------
 st.set_page_config(
     layout="wide",
-    page_title="Pole Position | Compensator Design Lab",
-    page_icon="〽️",
+    page_title="Control System Design & Analysis",
 )
 
-SEA = {
-    "ink": "#193A32",
-    "green": "#398873",
-    "green_dark": "#246B59",
-    "sage": "#78A995",
-    "mint": "#DCEFE7",
-    "bg": "#F4F8F6",
-    "panel": "#FFFFFF",
-    "soft": "#EAF3EF",
-    "muted": "#71877F",
-    "border": "#DCE8E2",
-    "amber": "#D29B63",
-    "blue": "#7395B5",
-    "purple": "#A58BAF",
-}
-
-st.markdown(
-    f"""
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
-
-    :root {{
-        --bg: {SEA['bg']}; --surface: {SEA['panel']}; --surface-soft: {SEA['soft']};
-        --ink: {SEA['ink']}; --muted: {SEA['muted']}; --green: {SEA['green']};
-        --green-dark: {SEA['green_dark']}; --mint: {SEA['mint']}; --border: {SEA['border']};
-        --shadow: 0 6px 22px rgba(31,76,60,.07);
-    }}
-    html, body, [class*="css"] {{ font-family: 'Manrope', sans-serif; color: var(--ink); }}
-    .stApp {{ background: radial-gradient(1200px 500px at 85% -10%, #DDEFE7 0%, rgba(244,248,246,0) 60%), var(--bg); }}
-    .block-container {{ max-width: 1500px; padding-top: 1.6rem; padding-bottom: 4rem; }}
-    [data-testid="stHeader"] {{ background: rgba(244,248,246,.85); backdrop-filter: blur(8px); }}
-
-    [data-testid="stSidebar"] {{ background: linear-gradient(180deg,#EAF3EF 0%,#E1EEE8 100%); border-right: 1px solid var(--border); }}
-    [data-testid="stSidebar"] * {{ color: var(--ink); }}
-    [data-testid="stSidebar"] label {{ font-weight: 650; font-size: .86rem; }}
-    .side-title {{ display:flex; align-items:center; gap:.55rem; font-weight:800; font-size:.78rem; letter-spacing:.14em;
-        text-transform:uppercase; color: var(--green-dark); margin: 1.1rem 0 .35rem; }}
-    .side-title .dot {{ width:.55rem; height:.55rem; border-radius:50%; background: var(--green); box-shadow:0 0 0 4px rgba(57,136,115,.16); }}
-    .plant-preview {{ background:#fff; border:1px solid var(--border); border-radius:12px; padding:.2rem .6rem; margin:.3rem 0 .6rem; }}
-
-    h1, h2, h3, h4 {{ color: var(--ink); letter-spacing: -.035em; }}
-    p, label {{ color: var(--ink); }}
-
-    .hero {{ position:relative; overflow:hidden; padding: 2.2rem 2.4rem; border: 1px solid #C2DDD0; border-radius: 22px;
-        background: linear-gradient(115deg, #DDEFE6 0%, #F7FBF9 60%, #CFE8DB 100%); margin-bottom: 1.4rem; box-shadow: var(--shadow); }}
-    .hero::after {{ content:""; position:absolute; right:-60px; top:-60px; width:300px; height:300px; border-radius:50%;
-        background: radial-gradient(circle, rgba(57,136,115,.22) 0%, rgba(57,136,115,0) 70%); }}
-    .hero::before {{ content:""; position:absolute; inset:0; opacity:.5;
-        background-image: linear-gradient(rgba(57,136,115,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(57,136,115,.08) 1px, transparent 1px);
-        background-size: 34px 34px; -webkit-mask-image: linear-gradient(90deg, transparent 35%, #000 100%); mask-image: linear-gradient(90deg, transparent 35%, #000 100%); }}
-    .hero > * {{ position:relative; z-index:1; }}
-    .eyebrow {{ color: var(--green); text-transform: uppercase; letter-spacing: .19em; font-size: .70rem; font-weight: 800; }}
-    .hero h1 {{ color: var(--ink); font-size: clamp(2.2rem, 4vw, 3.25rem); letter-spacing: -.06em; line-height: 1.05; margin: .55rem 0 .7rem; }}
-    .hero p {{ color: #58766B; margin: 0; font-size: 1rem; max-width: 850px; }}
-    .hero-tag {{ display:inline-block; margin-top:1.05rem; margin-right:.4rem; padding:.38rem .8rem; border-radius:999px;
-        border:1px solid #C4DED1; background: rgba(255,255,255,.8); color: var(--green-dark); font-size:.72rem; font-weight:750; }}
-
-    .chips {{ display:flex; flex-wrap:wrap; gap:.45rem; margin: 0 0 1.2rem; }}
-    .chip {{ background:#fff; border:1px solid var(--border); border-radius:999px; padding:.3rem .75rem; font-size:.74rem; font-weight:700; color:var(--green-dark); }}
-    .chip b {{ color: var(--muted); font-weight:700; margin-right:.3rem; }}
-
-    .section-kicker {{ color: var(--green); font-size:.69rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase; margin:.45rem 0 .25rem; }}
-    .section-title {{ color: var(--ink); font-size:1.5rem; font-weight:800; letter-spacing:-.04em; margin:0 0 .6rem; }}
-    .section-divider {{ height:1px; background: linear-gradient(90deg, var(--border), rgba(220,232,226,0)); margin:1.6rem 0; }}
-
-    .metric-card {{ background:white; border:1px solid var(--border); border-top:3px solid var(--green); border-radius:14px;
-        padding:1rem 1.1rem; min-height:98px; box-shadow: var(--shadow); transition: transform .18s ease, box-shadow .18s ease; }}
-    .metric-card:hover {{ transform: translateY(-2px); box-shadow: 0 10px 26px rgba(31,76,60,.11); }}
-    .metric-card.bad {{ border-top-color:#C25B5B; }} .metric-card.warn {{ border-top-color:#D29B63; }}
-    .metric-label {{ color: var(--muted); font-size:.68rem; text-transform:uppercase; letter-spacing:.11em; font-weight:800; }}
-    .metric-value {{ color: var(--green-dark); font-size:1.28rem; font-weight:800; margin-top:.35rem; overflow-wrap:anywhere; }}
-    .metric-card.bad .metric-value {{ color:#B04646; }}
-    .metric-sub {{ color: var(--muted); font-size:.74rem; margin-top:.2rem; }}
-
-    .gc-card {{ background:#fff; border:1px solid var(--border); border-left:4px solid var(--green); border-radius:12px; padding:.5rem 1rem; margin:.8rem 0 .4rem; }}
-    .gc-card .metric-label {{ margin-top:.4rem; }}
-
-    .step {{ display:flex; align-items:center; gap:.7rem; margin:1.1rem 0 .3rem; }}
-    .step-num {{ width:1.7rem; height:1.7rem; border-radius:50%; background:var(--green); color:#fff; font-weight:800; font-size:.8rem;
-        display:inline-flex; align-items:center; justify-content:center; flex:none; }}
-    .step-title {{ font-weight:800; font-size:1rem; letter-spacing:-.02em; }}
-
-    div[data-testid="stExpander"] {{ border:1px solid var(--border); border-radius:14px; background:white; box-shadow: var(--shadow); }}
-    div[data-testid="stExpander"] summary {{ color: var(--ink); font-weight:750; }}
-    .stTabs [data-baseweb="tab-list"] {{ gap:.4rem; border-bottom:1px solid var(--border); }}
-    .stTabs [data-baseweb="tab"] {{ background:transparent; border:1px solid transparent; border-radius:10px 10px 0 0; padding:.6rem 1rem; color:var(--muted); font-weight:750; }}
-    .stTabs [aria-selected="true"] {{ background: var(--mint) !important; color: var(--green-dark) !important; border-color:#C5DED2 !important; }}
-    .stTabs [data-baseweb="tab-highlight"] {{ background-color: var(--green) !important; }}
-
-    span[data-baseweb="tag"] {{ background: var(--green) !important; color:#fff !important; border-radius:6px; }}
-    span[data-baseweb="tag"] * {{ color:#fff !important; }}
-    .stButton button, .stDownloadButton button {{ border-radius:10px; border:1px solid var(--green); background:var(--green); color:white; font-weight:750; transition:.18s ease; }}
-    .stButton button:hover, .stDownloadButton button:hover {{ background:var(--green-dark); border-color:var(--green-dark); color:white; transform: translateY(-1px); }}
-    .stTextInput input, .stNumberInput input {{ border-radius:10px; border-color:var(--border); background:white; color:var(--ink); }}
-    .stSelectbox [data-baseweb="select"] > div, .stMultiSelect [data-baseweb="select"] > div {{ border-radius:10px; border-color:var(--border); background:white; }}
-    .stDataFrame {{ border:1px solid var(--border); border-radius:12px; overflow:hidden; }}
-    .stAlert {{ border-radius:12px; }}
-    hr {{ border-color: var(--border); }}
-    small, .stCaption {{ color: var(--muted) !important; }}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-st.markdown(
-    f"""
-    <div class="hero">
-        <div class="eyebrow">Control Systems · Interactive Engineering Workbench</div>
-        <h1>POLE POSITION<span style="color:#398873">.</span></h1>
-        <p>
-            Explore classical compensator design through system response,
-            pole-zero behaviour, root-locus construction, algebraic pole placement,
-            and performance analysis.
-        </p>
-        <span class="hero-tag">D5.11 — D5.16</span>
-        <span class="hero-tag">{len(E.DESIGNS)} Compensator Designs</span>
-        <span class="hero-tag">Algebraic Pole Placement</span>
-        <span class="hero-tag">Root Locus K &gt; 0 and K &lt; 0</span>
-        <span class="hero-tag">Performance Evaluation</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+SEA = {"green":"#2563eb", "sage":"#64748b", "amber":"#b45309", "blue":"#0284c7", "purple":"#7c3aed", "muted":"#64748b"}
+st.markdown("""<style>
+.block-container {max-width: 1440px; padding-top: 3rem;}
+[data-testid="stSidebar"] {border-right:1px solid #e2e8f0;}
+[data-testid="stSidebar"] [data-baseweb="select"] {font-size: .82rem;}
+.side-title {font-size:.95rem;font-weight:650;margin:1rem 0 .5rem;}
+.section-title {font-size:1.2rem;font-weight:650;overflow-wrap:anywhere;}
+.section-kicker {font-size:.78rem;color:#64748b;margin-top:1rem;}
+.section-divider {border-bottom:1px solid #e2e8f0;margin:1.5rem 0;}
+.metric-card {border:1px solid #e2e8f0;border-radius:6px;padding:.8rem;min-height:100px;}
+.metric-label,.metric-sub {font-size:.78rem;color:#64748b;}
+.metric-value {font-size:1.35rem;font-weight:650;overflow-wrap:anywhere;}
+.metric-card.bad .metric-value {color:#b91c1c;}
+.gc-card {margin-top:1rem;font-weight:600;}
+.step {display:flex;gap:.6rem;margin-top:1rem;font-weight:600;}
+.chips {display:flex;flex-wrap:wrap;gap:1rem;font-size:.82rem;color:#475569;margin-bottom:1rem;}
+.chip b {margin-right:.4rem;}
+</style>""", unsafe_allow_html=True)
+st.title("Control System Design & Analysis")
+st.caption("Compensator synthesis, root-locus analysis and closed-loop performance")
 
 # -----------------------------------------------------------------------------
 # Sidebar: design controls
@@ -145,10 +41,10 @@ st.markdown(
 def plant_option(key):
     """Selectbox text: the actual plant, never a/b/c."""
     if key == "Custom":
-        return "Custom Gp(s)…"
+        return "Custom transfer function"
     if key.startswith("All"):
-        return "All three book plants"
-    return "Gp(s) = " + E.pretty_expr(E.PRESETS[key][0])
+        return "All predefined plants"
+    return f"Gp(s) = {E.PRESETS[key][0]} · Ku = {E.PRESETS[key][1]:g}"
 
 
 def plant_display(key, expr):
@@ -165,11 +61,20 @@ with st.sidebar:
         "Compensator(s)", ["All"] + E.DESIGNS, default=["PI"],
         format_func=lambda k: E.DESIGN_LABELS.get(k, k),
     )
-    pc = st.selectbox("Plant", list(E.PRESETS) + ["Custom", "All three book plants"], format_func=plant_option)
+    pc = st.selectbox("Plant", list(E.PRESETS) + ["Custom", "All predefined plants"], format_func=plant_option)
 
     if pc == "Custom":
         expr = st.text_input("Gp(s)", "1/(s*(s+2))")
-        Ku = st.number_input("Ku (uncompensated gain, K = Ku)", value=2.0)
+        mode = st.radio("Reference gain", ["Manual", "Automatic (target damping)"])
+        if mode == "Manual":
+            Ku = st.number_input("Ku", min_value=0.0001, value=2.0)
+        else:
+            zeta = st.number_input("Target damping ratio", min_value=0.05, max_value=0.99, value=0.7)
+            try:
+                Ku = E.find_ku(*E.parse_tf(expr), zeta)
+                st.caption(f"Computed Ku = {Ku:.5g}")
+            except Exception as exc:
+                st.error(str(exc)); st.stop()
     else:
         shown = list(E.PRESETS) if pc.startswith("All") else [pc]
         st.markdown("<div class='plant-preview'>", unsafe_allow_html=True)
@@ -228,7 +133,7 @@ with st.sidebar:
         help="The plotted range is K = 0 to ±this value.",
     )
     st.checkbox(
-        "Also show negative-gain locus (K < 0)", value=False, key="rl_negative",
+        "Also show negative-gain locus (K < 0)", value=True, key="rl_negative",
         help="Adds a separate K < 0 plot and a combined K > 0 / K < 0 overlay next to the normal K > 0 locus.",
     )
 
@@ -259,67 +164,50 @@ def style_figure(fig, axes):
     """Apply the light sea-green chart styling to Matplotlib figures."""
     fig.patch.set_facecolor("#FFFFFF")
     for axis in np.atleast_1d(axes):
-        axis.set_facecolor("#F8FBF9")
-        axis.tick_params(colors="#58766B", labelsize=8)
-        axis.xaxis.label.set_color("#35594D")
-        axis.yaxis.label.set_color("#35594D")
-        axis.title.set_color("#193A32")
+        axis.set_facecolor("#FFFFFF")
+        axis.tick_params(colors="#475569", labelsize=8)
+        axis.xaxis.label.set_color("#334155")
+        axis.yaxis.label.set_color("#334155")
+        axis.title.set_color("#0f172a")
         for spine in axis.spines.values():
-            spine.set_color("#DCE8E2")
-        axis.grid(True, color="#AFCBBE", alpha=0.38, linestyle=":", linewidth=.8)
+            spine.set_color("#e2e8f0")
+        axis.grid(True, color="#cbd5e1", alpha=0.38, linestyle=":", linewidth=.8)
 
 
-def performance_plot(cases, title):
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4.0))
-    palette = [SEA["green"], SEA["sage"], SEA["amber"], SEA["blue"], SEA["purple"]]
-
-    for i, case in enumerate(cases):
-        color = palette[i % len(palette)]
-        if case["t"] is not None:
-            ax[0].plot(case["t"], case["y"], color=color, lw=2.0, label=case["label"])
-        else:
-            ax[0].text(.5, .5, "UNSTABLE", color="#B45353", transform=ax[0].transAxes, ha="center")
-
-        ax[1].scatter(
-            case["poles"].real, case["poles"].imag,
-            marker="x", s=65, linewidths=2, color=color, label=case["label"], zorder=4,
-        )
-        if len(case["zeros"]):
-            ax[1].scatter(
-                case["zeros"].real, case["zeros"].imag,
-                marker="o", s=65, facecolors="none", edgecolors=color, linewidths=1.7,
-            )
-
-    first = cases[0]
-    if first["t"] is not None:
-        ax[0].axhline(first["yf"] * (1 + E.TOL), ls="--", color=SEA["amber"], lw=1.0, alpha=.85)
-        ax[0].axhline(first["yf"] * (1 - E.TOL), ls="--", color=SEA["amber"], lw=1.0, alpha=.85)
-        valid_ts = [case["ts"] for case in cases if np.isfinite(case["ts"])]
-        if valid_ts:
-            ax[0].set_xlim(0, 2.5 * max(valid_ts))
-
-    ax[0].set(title=f"Step response · {title}", xlabel="Time (s)", ylabel="Output")
-    ax[0].legend(fontsize=7, frameon=False)
-    ax[1].axvline(0, color="#AFCBBE", lw=1.0)
-    ax[1].set(title="Closed-loop pole-zero map", xlabel="Real", ylabel="Imaginary")
-
-    if first["sweep"] is not None:
-        gains, values = first["sweep"]
-        ax[2].semilogx(gains, values, color=SEA["green"], lw=2.2)
-        try:
-            optimum = float(first["par"].split("=")[1].split(",")[0])
-            ax[2].axvline(optimum, color=SEA["amber"], ls="--", lw=1.4, label=f"Selected = {optimum:.3g}")
-            ax[2].legend(fontsize=7, frameon=False)
-        except (ValueError, IndexError):
-            pass
-        ax[2].set(title="Stability optimisation", xlabel="Design parameter", ylabel="Max Re(pole)")
-        ax[2].set_ylim(max(min(values) - 1, -10), 0.5)
+def performance_plot(cases, title, baseline):
+    fig, ax = plt.subplots(2, 2, figsize=(12, 7), constrained_layout=True)
+    ax = ax.ravel()
+    case = cases[0]
+    for c, color, ls, label in [(baseline,"#64748b","--","Uncompensated"),(case,"#2563eb","-","Compensated")]:
+        if c["t"] is None: continue
+        t = c["t"]
+        ax[0].plot(t,c["y"],color=color,ls=ls,label=label)
+        ax[1].plot(t,c["ramp_error"],color=color,ls=ls,label=label)
+        ax[2].scatter(c["poles"].real,c["poles"].imag,marker="x",color=color,label=label)
+        ax[2].scatter(c["zeros"].real,c["zeros"].imag,marker="o",facecolors="none",edgecolors=color)
+    valid = [c["ts"] for c in [case,baseline] if np.isfinite(c["ts"])]
+    if valid:
+        for a in ax[:2]: a.set_xlim(0,max(5,2.5*max(valid)))
+    if case["t"] is not None:
+        yf=case["yf"]; delta=abs(yf)*E.TOL
+        ax[0].axhspan(yf-delta,yf+delta,color="#2563eb",alpha=.08,label="Settling band")
+        if np.isfinite(case["ts"]): ax[0].axvline(case["ts"],color="#b45309",ls=":",label=f"Ts = {case['ts']:.3g} s")
+        if case["K1"] != 0: ax[1].axhline(1/case["K1"],color="#b45309",ls=":",label="Final ramp error")
+    ax[0].set(title="Unit-step response",xlabel="Time (s)",ylabel="Output")
+    ax[1].set(title="Unit-ramp tracking error",xlabel="Time (s)",ylabel="r(t) − y(t)")
+    ax[2].set(title="Closed-loop poles (×) and zeros (○)",xlabel="Real axis",ylabel="Imaginary axis")
+    ax[2].axvline(0,color="#94a3b8",lw=.8)
+    ax[2].axhline(0,color="#94a3b8",lw=.8)
+    if case["sweep"] is not None:
+        g,v=case["sweep"]; ax[3].semilogx(g,-v,color="#2563eb")
+        ax[3].axhline(baseline["relative"],color="#64748b",ls="--",label="Uncompensated")
+        ax[3].set(title="Relative stability vs design parameter",xlabel="Parameter",ylabel="−max Re(pole)")
     else:
-        ax[2].axis("off")
-        ax[2].text(.05, .5, first.get("note", "Parameter selected from\ncontroller optimisation"), color=SEA["muted"], transform=ax[2].transAxes)
-
-    style_figure(fig, ax)
-    fig.tight_layout(pad=2.0)
+        ax[3].axis("off")
+        ax[3].text(.05,.9,f"Design parameters: {case['par']}\n\nOvershoot: {case['overshoot']:.3g}%\nRelative stability: {case['relative']:.3g}\nSystem type: {case['system_type']}",va="top",transform=ax[3].transAxes)
+    for a in ax:
+        if a.get_legend_handles_labels()[0]: a.legend(fontsize=8,frameon=False)
+    style_figure(fig,ax)
     return fig
 
 
@@ -425,7 +313,11 @@ all_rows, kpi = [], []
 fmt = lambda value: "∞" if np.isinf(value) else f"{value:.3g}"
 
 for plant_name, plant_expr, ku in plants:
-    Np, Dp = E.parse_tf(plant_expr)
+    try:
+        Np, Dp = E.parse_tf(plant_expr)
+        baseline = E.baseline(Np, Dp, ku)
+    except Exception as exc:
+        st.error(f"Invalid plant: {exc}"); continue
     plant_disp = plant_display(plant_name, plant_expr)
     st.markdown(
         f"<div class='section-kicker'>01 / System configuration</div>"
@@ -456,7 +348,9 @@ for plant_name, plant_expr, ku in plants:
                 "Design": design_name,
                 "Case": case["label"],
                 "Params": case["par"],
-                "Book a/A": str(E.BOOK.get((plant_name, design_name), "")),
+                "Overshoot (%)": fmt(case["overshoot"]),
+                "Relative stability": fmt(case["relative"]),
+                "System type": case["system_type"],
                 "Gc(s)": case["gc"],
                 "Closed-loop poles": E.fmt_poles(case["poles"]),
                 "K0": fmt(case["Ko"]),
@@ -499,7 +393,7 @@ for plant_name, plant_expr, ku in plants:
                     else:
                         st.markdown(f"<div class='gc-card'><div class='metric-label'>Compensator</div>{case['gc']}</div>", unsafe_allow_html=True)
 
-                    fig = performance_plot([case], f"{design_name} · {plant_disp}")
+                    fig = performance_plot([case], design_name, baseline)
                     st.pyplot(fig, use_container_width=True)
                     plt.close(fig)
 
@@ -544,6 +438,10 @@ for plant_name, plant_expr, ku in plants:
                         render_steps(case["steps"])
 
                 with tabs["Design data"]:
+                    st.markdown("**Closed-loop transfer function**")
+                    st.latex(r"T(s)=" + E.tf_tex(case["closed_num"], case["closed_den"]))
+                    st.latex(r"\Delta(s)=" + E.poly_tex(case["closed_den"]) + "=0")
+                    st.caption(f"Uncompensated: Ts = {baseline['ts']:.3g} s; K0 = {fmt(baseline['Ko'])}; K1 = {fmt(baseline['K1'])}")
                     case_table = pd.DataFrame([row for row in table_rows if row["Case"] == case["label"]])
                     st.dataframe(case_table.drop(columns=["Plant", "Design"]), hide_index=True, use_container_width=True)
 
@@ -581,12 +479,12 @@ if all_rows:
     st.download_button(
         "Download results as CSV",
         data=results.to_csv(index=False),
-        file_name="pole_position_results.csv",
+        file_name="control_design_results.csv",
         mime="text/csv",
     )
 
 st.markdown(
     "<div class='section-divider'></div><div style='color:#71877F;font-size:.75rem;'>"
-    "POLE POSITION · Compensator Design Lab · Classical Control Systems</div>",
+    "Control System Design & Analysis</div>",
     unsafe_allow_html=True,
 )

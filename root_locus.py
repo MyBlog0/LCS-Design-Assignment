@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from scipy.optimize import linear_sum_assignment, root as solve_root
 
 LOCUS_COLOR = "#1769aa"  # K > 0 branches (one colour per locus).
-NEG_COLOR = "#b5179e"    # K < 0 (complementary) branches.
+NEG_COLOR = "#52525b"    # K < 0 (complementary) branches.
 
 
 def _trim(p):
@@ -193,11 +193,11 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
     paths = {sg: _track(num, den, gains[sg]) for sg in signs}
     color = {1: LOCUS_COLOR, -1: NEG_COLOR}
 
-    fig, ax = plt.subplots(figsize=(11.5, 7.2))
+    fig, ax = plt.subplots(figsize=(10, 6))
     for sg in signs:
         for bi, branch in enumerate(paths[sg]):
             ax.plot(branch.real, branch.imag, color=color[sg], lw=2.0 if sg > 0 else 1.9,
-                    ls="-" if view != "both" or sg > 0 else "--", alpha=0.95,
+                    ls="-" if sg > 0 else ":", alpha=0.95,
                     label=("Root locus, K > 0" if sg > 0 else "Root locus, K < 0") if bi == 0 else None)
             idx = int(0.58 * (len(branch) - 1))
             if idx + 2 < len(branch):
@@ -213,8 +213,8 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
     # Axis limits: K>0 view unchanged; views with K<0 ignore far-away asymptotic tails.
     anchors = np.r_[poles, zeros]
     pts = np.concatenate([paths[sg].ravel() for sg in signs])
-    if view != "positive":
-        R = 4.0 * max(np.ptp(anchors.real), np.ptp(anchors.imag), 2.0)
+    if True:
+        R = 2.5 * max(np.ptp(anchors.real), np.ptp(anchors.imag), 2.0)
         pts = pts[np.abs(pts - anchors.mean()) <= R]
     if design_pts is not None:
         pts = np.r_[pts, design_pts]
@@ -231,7 +231,7 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
         for seg_i, (left, right) in enumerate(_real_axis_segments(poles, zeros, xmin, xmax, negative=sg < 0)):
             off = 0.0 if sg > 0 else -0.0
             ax.plot([left, right], [off, off], color="#16a085" if sg > 0 else NEG_COLOR,
-                    lw=5, alpha=0.42 if sg > 0 else 0.28, solid_capstyle="butt",
+                    lw=3, ls="-" if sg > 0 else ":", alpha=0.25, solid_capstyle="butt",
                     label=(f"{'K > 0' if sg > 0 else 'K < 0'} real-axis segment") if seg_i == 0 else None)
 
     # Poles and zeros.
@@ -294,7 +294,7 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
     ax.set_title(title, fontsize=14, weight="bold")
     ax.grid(True, ls=":", alpha=0.55)
     ax.set_aspect("auto")
-    ax.legend(loc="best", fontsize=8, framealpha=0.92)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3, fontsize=8, frameon=False)
     fig.tight_layout()
 
     primary = signs[0]

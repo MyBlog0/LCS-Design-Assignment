@@ -1,4 +1,4 @@
-"""Compensator design engine (D5.11-D5.16). Pure numpy/scipy/sympy, no UI."""
+"""Compensator design engine. Pure numpy/scipy/sympy, no UI."""
 import re
 import numpy as np, sympy as sp
 from scipy import signal
@@ -17,14 +17,19 @@ BOOK = {("(a)", "PI"): 0.37, ("(b)", "PI"): 0.251, ("(c)", "PI"): 0.98,
         ("(a)", "Lead"): 2.32, ("(b)", "Lead"): 2.36, ("(c)", "Lead"): 2.03,
         ("(a)", "Rate feedback"): 0.50, ("(b)", "Rate feedback"): 0.50, ("(c)", "Rate feedback"): 0.453}
 DESIGNS = ["PI", "PD", "PID", "Lead", "Lag", "Lead-Lag", "Rate feedback", "Algebraic"]
-DESIGN_LABELS = {"Algebraic": "Algebraic pole placement (§5.12)"}
+DESIGN_LABELS = {"Algebraic": "Algebraic pole placement"}
 
 
 def parse_tf(expr):
+    if not re.fullmatch(r"[0-9sSeE+*/^().\s-]+", expr) or len(expr)>300:
+        raise ValueError("Use a rational expression in s only.")
     e = sp.together(parse_expr(expr, local_dict={"s": S}, transformations=_TR))
     n, d = sp.fraction(e)
     co = lambda p: np.array([float(c) for c in sp.Poly(sp.expand(p), S).all_coeffs()])
-    return co(n), co(d)
+    N,D = co(n),co(d)
+    if not np.all(np.isfinite(N)) or not np.all(np.isfinite(D)) or not np.any(N) or len(N)>len(D) or len(D)<2 or len(D)>13:
+        raise ValueError("Enter a nonzero proper dynamic plant of order 1–12.")
+    return N,D
 
 
 def trim(p):
@@ -115,7 +120,11 @@ def _case(label, Nl, Dl, Dcl, K, par, gc, sweep=None):
     Ko, K1 = err_consts(Nl, Dl)
     t, y, yf, ts = step_info(Nl, Dcl)
     Nz = trim(Nl)
-    return dict(label=label, K=K, par=par, gc=gc, poles=np.roots(Dcl),
+    poles = np.roots(Dcl)
+    ramp = None if t is None else signal.step((np.polysub(Dcl,Nl),np.polymul(Dcl,[1,0])),T=t)[1]
+    overshoot = np.nan if t is None or abs(yf)<1e-12 else max(0.,100*(np.max(y/yf)-1))
+    return dict(closed_num=Nl, closed_den=Dcl, ramp_error=ramp, overshoot=overshoot,
+                relative=-max(poles.real), system_type=_tz(trim(Dl))-_tz(trim(Nl)), label=label, K=K, par=par, gc=gc, poles=np.roots(Dcl),
                 zeros=np.roots(Nz) if len(Nz) > 1 else np.array([]),
                 Ko=Ko, K1=K1, ts=ts, t=t, y=y, yf=yf, sweep=sweep,
                 rl_num=None, rl_den=None)
@@ -475,3 +484,25 @@ def _alg_match(Np, Dp, poles, cfg):
     ]
     case["steps"] = st_
     return case
+
+
+def baseline(N,D,Ku):
+    return _cascade("Uncompensated",N,D,[Ku],[1],Ku,"Reference gain")
+
+
+def find_ku(N,D,zeta=.7):
+    from scipy.optimize import brentq
+    def f(k):
+        p=np.roots(np.polyadd(D,k*N)); c=[x for x in p if x.imag>1e-7]
+        if not c: return np.nan
+        x=max(c,key=lambda x:x.real)
+        return -x.real/abs(x)-zeta
+    g=np.geomspace(1e-5,1e5,1800)
+    prev=f(g[0])
+    for a,b in zip(g[:-1],g[1:]):
+        cur=f(b)
+        if np.isfinite(prev) and np.isfinite(cur) and prev*cur<=0:
+            k=brentq(f,a,b)
+            if max(np.roots(np.polyadd(D,k*N)).real)<0: return k
+        prev=cur
+    raise ValueError("No stable target-damping gain found in the search range; enter Ku manually.")
