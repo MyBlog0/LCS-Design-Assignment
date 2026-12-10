@@ -3,7 +3,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.optimize import linear_sum_assignment, root as solve_root
 
-LOCUS_COLOR = "#1769aa"  # Keep every root-locus branch the same color.
+LOCUS_COLOR = "#1769aa"  # K > 0 branches (one colour per locus).
+NEG_COLOR = "#b5179e"    # K < 0 (complementary) branches.
 
 
 def _trim(p):
@@ -38,25 +39,25 @@ def _angle_deg(v):
     return float(np.degrees(np.angle(v)))
 
 
-def _departure_angles(poles, zeros):
+def _departure_angles(poles, zeros, offset=180.0):
     out = []
     for i, pole in enumerate(poles):
         if abs(pole.imag) < 1e-7:
             continue
         zsum = sum(_angle_deg(pole - z) for z in zeros)
         psum = sum(_angle_deg(pole - p) for j, p in enumerate(poles) if j != i)
-        out.append((pole, (180.0 + zsum - psum) % 360.0))
+        out.append((pole, (offset + zsum - psum) % 360.0))
     return out
 
 
-def _arrival_angles(poles, zeros):
+def _arrival_angles(poles, zeros, offset=180.0):
     out = []
     for i, zero in enumerate(zeros):
         if abs(zero.imag) < 1e-7:
             continue
         zsum = sum(_angle_deg(zero - z) for j, z in enumerate(zeros) if j != i)
         psum = sum(_angle_deg(zero - p) for p in poles)
-        out.append((zero, (180.0 - zsum + psum) % 360.0))
+        out.append((zero, (offset - zsum + psum) % 360.0))
     return out
 
 
@@ -79,7 +80,7 @@ def _break_points(num, den, gain_sign=1):
     return valid
 
 
-def _jw_crossings(num, den, paths, gains):
+def _jw_crossings(num, den, paths, gains, sign=1):
     """Find positive-frequency imaginary-axis crossings; refine sampled brackets numerically."""
     guesses = []
     for branch in paths:
@@ -101,14 +102,14 @@ def _jw_crossings(num, den, paths, gains):
             value = np.polyval(den, 1j * w) + k * np.polyval(num, 1j * w)
             return [value.real, value.imag]
         refined = solve_root(equations, [w0, k0])
-        if refined.success and refined.x[0] > 0 and refined.x[1] > 0:
+        if refined.success and refined.x[0] > 0 and refined.x[1] * sign > 0:
             unique.append((float(refined.x[0]), float(refined.x[1])))
         else:
             unique.append((w0, k0))
     return unique
 
 
-def _real_axis_segments(poles, zeros, xmin, xmax):
+def _real_axis_segments(poles, zeros, xmin, xmax, negative=False):
     points = sorted([float(p.real) for p in poles if abs(p.imag) < 1e-6] +
                     [float(z.real) for z in zeros if abs(z.imag) < 1e-6])
     bounds = [xmin] + points + [xmax]
@@ -119,14 +120,68 @@ def _real_axis_segments(poles, zeros, xmin, xmax):
         mid = (left + right) / 2
         count = sum(p.real > mid and abs(p.imag) < 1e-6 for p in poles) + \
                 sum(z.real > mid and abs(z.imag) < 1e-6 for z in zeros)
-        if count % 2:
+        if (count % 2 == 0) if negative else (count % 2 == 1):
             segments.append((left, right))
     return segments
 
 
-def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=False):
-    """Return (figure, summary). Positive-K locus is solid; negative-K is dashed."""
+def _origin_gain(num, den):
+    """Gain K at which a closed-loop root sits at s = 0 (None if impossible)."""
+    n0, d0 = np.polyval(num, 0.0), np.polyval(den, 0.0)
+    return None if abs(n0) < 1e-12 or abs(d0) < 1e-12 else float(-d0 / n0)
+
+
+def _stable_text(paths, gains, sign, crit):
+    """Gain interval (starting at K=0) over which every closed-loop pole has Re < 0."""
+    stable = np.all(paths.real < -1e-9, axis=0)
+    if not stable.any():
+        return "No stable gain in the plotted range"
+    a = int(stable.argmax())
+    b = a
+    while b + 1 < len(stable) and stable[b + 1]:
+        b += 1
+    lo, hi = (0.0 if a <= 1 else abs(gains[a])), abs(gains[b])
+    snap = lambda v: next((c for c in crit if abs(c - v) / max(v, 1e-12) < 0.08), v)
+    hi = snap(hi); lo = snap(lo) if lo else 0.0
+    open_end = b == len(stable) - 1
+    if sign > 0:
+        return f"Stable for {lo:.4g} < K" + ("" if open_end else f" < {hi:.4g}") + (" (no limit in plotted range)" if open_end else "")
+    return (f"Stable for K > −{hi:.4g}" if open_end else f"Stable for −{hi:.4g} < K < " + (f"−{lo:.4g}" if lo else "0")) + \
+           (" (no limit in plotted range)" if open_end else "")
+
+
+def _features(num, den, poles, zeros, paths, gains, sign):
+    n, m, q = len(poles), len(zeros), len(poles) - len(zeros)
+    asym = None
+    if q > 0:
+        centroid = (np.sum(poles) - np.sum(zeros)) / q
+        angles = [((2 * k + 1) * 180.0 / q) if sign > 0 else (360.0 * k / q) for k in range(q)]
+        asym = (float(centroid.real), angles)
+    off = 180.0 if sign > 0 else 0.0
+    jw = _jw_crossings(num, den, paths, gains, sign=sign)
+    og = _origin_gain(num, den)
+    og = og if (og is not None and og * sign > 0) else None
+    crit = sorted([k for _, k in jw] + ([abs(og)] if og else []))
+    return {"asymptotes": asym,
+            "breakpoints": _break_points(num, den, gain_sign=sign),
+            "departures": _departure_angles(poles, zeros, off),
+            "arrivals": _arrival_angles(poles, zeros, off),
+            "jw_crossings": jw, "origin_gain": og,
+            "stable_text": _stable_text(paths, gains, sign, crit)}
+
+
+def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=False,
+                    view=None, k_design=None):
+    """Return (figure, summary).
+
+    view: "positive" (K = 0 → +kmax), "negative" (K = 0 → −kmax) or "both".
+    Defaults to "both" when include_negative else "positive".
+    k_design: the actual loop gain of the design; its closed-loop poles are marked on
+    whichever locus (K>0 or K<0) it belongs to.
+    """
     num, den = _trim(num), _trim(den)
+    view = view or ("both" if include_negative else "positive")
+    signs = {"positive": [1], "negative": [-1], "both": [1, -1]}[view]
     poles, zeros = np.roots(den), np.roots(num) if len(num) > 1 else np.array([], dtype=complex)
     n, m = len(poles), len(zeros)
     if n == 0:
@@ -134,48 +189,52 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
 
     k_max = max(float(k_max), 1e-3)
     gains_pos = np.r_[0.0, np.geomspace(max(k_max * 1e-7, 1e-7), k_max, 650)]
-    paths_pos = _track(num, den, gains_pos)
+    gains = {sg: sg * gains_pos for sg in signs}
+    paths = {sg: _track(num, den, gains[sg]) for sg in signs}
+    color = {1: LOCUS_COLOR, -1: NEG_COLOR}
 
     fig, ax = plt.subplots(figsize=(11.5, 7.2))
-    # Positive-gain branches: deliberately one consistent color.
-    for branch in paths_pos:
-        ax.plot(branch.real, branch.imag, color=LOCUS_COLOR, lw=2.0, alpha=0.95)
-        idx = int(0.58 * (len(branch) - 1))
-        if idx + 2 < len(branch):
-            ax.annotate("", xy=(branch[idx + 2].real, branch[idx + 2].imag),
-                        xytext=(branch[idx].real, branch[idx].imag),
-                        arrowprops=dict(arrowstyle="->", color=LOCUS_COLOR, lw=1.7))
-
-    # Optional negative-gain branches, same locus color but dashed.
-    paths_neg = None
-    if include_negative:
-        gains_neg = -gains_pos
-        paths_neg = _track(num, den, gains_neg)
-        for branch in paths_neg:
-            ax.plot(branch.real, branch.imag, color=LOCUS_COLOR, lw=1.6, ls="--", alpha=0.75)
+    for sg in signs:
+        for bi, branch in enumerate(paths[sg]):
+            ax.plot(branch.real, branch.imag, color=color[sg], lw=2.0 if sg > 0 else 1.9,
+                    ls="-" if view != "both" or sg > 0 else "--", alpha=0.95,
+                    label=("Root locus, K > 0" if sg > 0 else "Root locus, K < 0") if bi == 0 else None)
             idx = int(0.58 * (len(branch) - 1))
             if idx + 2 < len(branch):
                 ax.annotate("", xy=(branch[idx + 2].real, branch[idx + 2].imag),
                             xytext=(branch[idx].real, branch[idx].imag),
-                            arrowprops=dict(arrowstyle="->", color=LOCUS_COLOR, lw=1.4))
+                            arrowprops=dict(arrowstyle="->", color=color[sg], lw=1.7))
 
-    # Axis limits from locus plus pole/zero locations.
-    all_re = np.r_[paths_pos.real.ravel(), poles.real, zeros.real if len(zeros) else []]
-    all_im = np.r_[paths_pos.imag.ravel(), poles.imag, zeros.imag if len(zeros) else []]
+    # Design poles (actual compensated loop) on the correct locus.
+    design_pts = None
+    if k_design is not None and np.sign(k_design) in signs:
+        design_pts = _roots_at_gain(num, den, float(k_design))
+
+    # Axis limits: K>0 view unchanged; views with K<0 ignore far-away asymptotic tails.
+    anchors = np.r_[poles, zeros]
+    pts = np.concatenate([paths[sg].ravel() for sg in signs])
+    if view != "positive":
+        R = 4.0 * max(np.ptp(anchors.real), np.ptp(anchors.imag), 2.0)
+        pts = pts[np.abs(pts - anchors.mean()) <= R]
+    if design_pts is not None:
+        pts = np.r_[pts, design_pts]
+    all_re = np.r_[pts.real, poles.real, zeros.real if len(zeros) else []]
+    all_im = np.r_[pts.imag, poles.imag, zeros.imag if len(zeros) else []]
     span = max(np.ptp(all_re), np.ptp(all_im), 2.0)
     xmargin = max(0.5, 0.14 * max(np.ptp(all_re), 2.0))
     ymargin = max(0.5, 0.14 * max(np.ptp(all_im), 2.0))
     xmin, xmax = min(all_re.min(), -0.5) - xmargin, max(all_re.max(), 0.5) + xmargin
     ymin, ymax = min(all_im.min(), -0.5) - ymargin, max(all_im.max(), 0.5) + ymargin
 
-    # Active real-axis portions for positive K.
-    real_segments = _real_axis_segments(poles, zeros, xmin, xmax)
-    for seg_i, (left, right) in enumerate(real_segments):
-        ax.plot([left, right], [0, 0], color="#16a085", lw=5, alpha=0.45,
-                solid_capstyle="butt",
-                label="Positive-K real-axis segment" if seg_i == 0 else None)
+    # Real-axis portions of each locus.
+    for sg in signs:
+        for seg_i, (left, right) in enumerate(_real_axis_segments(poles, zeros, xmin, xmax, negative=sg < 0)):
+            off = 0.0 if sg > 0 else -0.0
+            ax.plot([left, right], [off, off], color="#16a085" if sg > 0 else NEG_COLOR,
+                    lw=5, alpha=0.42 if sg > 0 else 0.28, solid_capstyle="butt",
+                    label=(f"{'K > 0' if sg > 0 else 'K < 0'} real-axis segment") if seg_i == 0 else None)
 
-    # Poles and zeros with exact coordinates.
+    # Poles and zeros.
     ax.scatter(poles.real, poles.imag, marker="x", s=105, linewidths=2.5,
                color="#d62728", zorder=6, label="Open-loop poles")
     if len(zeros):
@@ -188,51 +247,45 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
     for i, z in enumerate(zeros, 1):
         ax.annotate(f"z{i} = {z.real:.3g}{z.imag:+.3g}j", (z.real, z.imag),
                     xytext=(7, -15), textcoords="offset points", fontsize=8, color="#6f42a5")
+    if design_pts is not None:
+        ax.scatter(design_pts.real, design_pts.imag, marker="o", s=70, color="#2e9e6b",
+                   edgecolors="white", linewidths=1.2, zorder=10,
+                   label=f"Design poles (K = {k_design:.4g})")
 
-    # Asymptotes and centroid.
-    asymptote_info = None
-    q = n - m
-    if q > 0:
-        centroid = (np.sum(poles) - np.sum(zeros)) / q
-        angles = [(2 * k + 1) * 180.0 / q for k in range(q)]
-        ray_len = 0.9 * span
-        for angle in angles:
-            rad = np.radians(angle)
-            end = centroid + ray_len * (np.cos(rad) + 1j * np.sin(rad))
-            ax.plot([centroid.real, end.real], [centroid.imag, end.imag],
-                    ls="--", lw=1.4, color="#e67e22", alpha=0.9)
-        ax.scatter([centroid.real], [centroid.imag], marker="D", s=55,
-                   color="#e67e22", zorder=7, label="Asymptote centroid")
-        ax.annotate(f"σ = {centroid.real:.3g}", (centroid.real, 0),
-                    xytext=(4, 12), textcoords="offset points", color="#b85c00", fontsize=9)
-        asymptote_info = (float(centroid.real), angles)
-
-    # Breakaway / entry candidates from dK/ds = 0.
-    breakpoints = _break_points(num, den, gain_sign=1)
-    for sbr, kval in breakpoints:
-        ax.scatter([sbr], [0], marker="*", s=180, color="#f1c40f",
-                   edgecolors="#7d6608", zorder=8, label="Breakaway / entry" if sbr == breakpoints[0][0] else None)
-        ax.annotate(f"s={sbr:.3g}\nK={kval:.3g}", (sbr, 0), xytext=(5, 18),
-                    textcoords="offset points", fontsize=8, color="#8a6d00")
-
-    # Departure and arrival angles.
-    departures = _departure_angles(poles, zeros)
-    arrivals = _arrival_angles(poles, zeros)
-    for p, angle in departures:
-        ax.annotate(f"φdp={angle:.1f}°", (p.real, p.imag), xytext=(9, -20),
-                    textcoords="offset points", fontsize=8, color="#008c95")
-    for z, angle in arrivals:
-        ax.annotate(f"φaz={angle:.1f}°", (z.real, z.imag), xytext=(9, 10),
-                    textcoords="offset points", fontsize=8, color="#008c95")
-
-    # Imaginary-axis crossings and estimated critical gain.
-    crossings = _jw_crossings(num, den, paths_pos, gains_pos)
-    for w, kval in crossings:
-        ax.scatter([0, 0], [w, -w], marker="s", s=65, color="#ff7f0e",
-                   edgecolors="#7f3b08", zorder=9,
-                   label="jω-axis crossing" if w == crossings[0][0] else None)
-        ax.annotate(f"±j{w:.3g}\nKx≈{kval:.3g}", (0, w), xytext=(8, 7),
-                    textcoords="offset points", fontsize=8, color="#b45309")
+    # Per-sign construction features.
+    feats = {sg: _features(num, den, poles, zeros, paths[sg], gains[sg], sg) for sg in signs}
+    for sg in signs:
+        f, c_asym = feats[sg], ("#e67e22" if sg > 0 else "#8d5a2b")
+        if f["asymptotes"]:
+            centroid, angles = f["asymptotes"]
+            for ai, angle in enumerate(angles):
+                rad = np.radians(angle)
+                ax.plot([centroid, centroid + 0.9 * span * np.cos(rad)], [0, 0.9 * span * np.sin(rad)],
+                        ls="--" if sg > 0 else "-.", lw=1.4, color=c_asym, alpha=0.9)
+            ax.scatter([centroid], [0], marker="D", s=55, color=c_asym, zorder=7,
+                       label="Asymptote centroid" if sg == signs[0] else None)
+            ax.annotate(f"σ = {centroid:.3g}", (centroid, 0), xytext=(4, 12),
+                        textcoords="offset points", color=c_asym, fontsize=9)
+        for bi, (sbr, kval) in enumerate(f["breakpoints"]):
+            ax.scatter([sbr], [0], marker="*", s=180, color="#f1c40f", edgecolors="#7d6608", zorder=8,
+                       label="Breakaway / entry" if (sg == signs[0] and bi == 0) else None)
+            ax.annotate(f"s={sbr:.3g}\nK={kval:.3g}", (sbr, 0), xytext=(5, 18),
+                        textcoords="offset points", fontsize=8, color="#8a6d00")
+        for p, angle in f["departures"]:
+            ax.annotate(f"φdp={angle:.1f}°", (p.real, p.imag), xytext=(9, -20),
+                        textcoords="offset points", fontsize=8, color="#008c95")
+        for z, angle in f["arrivals"]:
+            ax.annotate(f"φaz={angle:.1f}°", (z.real, z.imag), xytext=(9, 10),
+                        textcoords="offset points", fontsize=8, color="#008c95")
+        for ci, (w, kval) in enumerate(f["jw_crossings"]):
+            ax.scatter([0, 0], [w, -w], marker="s", s=65, color="#ff7f0e", edgecolors="#7f3b08", zorder=9,
+                       label="jω-axis crossing" if (sg == signs[0] and ci == 0) else None)
+            ax.annotate(f"±j{w:.3g}\nKx≈{sg * kval:.3g}", (0, w), xytext=(8, 7),
+                        textcoords="offset points", fontsize=8, color="#b45309")
+        if f["origin_gain"] is not None:
+            ax.scatter([0], [0], marker="s", s=65, color="#ff7f0e", edgecolors="#7f3b08", zorder=9)
+            ax.annotate(f"s=0 at K={sg * f['origin_gain']:.3g}", (0, 0), xytext=(8, -26),
+                        textcoords="offset points", fontsize=8, color="#b45309")
 
     ax.axhline(0, color="#333333", lw=0.9)
     ax.axvline(0, color="#333333", lw=1.1, ls=":")
@@ -244,11 +297,11 @@ def plot_root_locus(num, den, title="Root Locus", k_max=1e4, include_negative=Fa
     ax.legend(loc="best", fontsize=8, framealpha=0.92)
     fig.tight_layout()
 
+    primary = signs[0]
     summary = {
-        "poles": poles, "zeros": zeros, "asymptotes": asymptote_info,
-        "breakpoints": breakpoints, "departures": departures,
-        "arrivals": arrivals, "jw_crossings": crossings,
+        "poles": poles, "zeros": zeros, "view": view, "by_sign": feats,
         "positive_gain_range": (0.0, k_max),
-        "negative_gain_included": bool(include_negative),
+        "negative_gain_included": -1 in signs,
     }
+    summary.update(feats[primary])
     return fig, summary
